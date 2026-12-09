@@ -99,7 +99,9 @@ fn run_once(args: &Args, client: &mut HeliosClient, s: &Settings, log: &Logger) 
         "produkty_komplet"
     };
     let custom = (args.output != "produkty_komplet.csv").then(|| PathBuf::from(&args.output));
-    let latest = if partial {
+    // The loop exists to refresh the export; reusing output under an hour old would
+    // skip every second 30-minute iteration.
+    let latest = if partial || args.repeat {
         None
     } else if let Some(p) = &custom {
         p.exists().then(|| p.clone())

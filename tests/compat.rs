@@ -510,3 +510,44 @@ fn trailing_slash_in_base_url_and_error_retry_wait() {
     assert_eq!(s.loop_wait(false), 1800);
     assert_eq!(s.loop_wait(true), 300);
 }
+#[test]
+fn every_loop_iteration_exports_even_with_a_fresh_file() {
+    // The loop repeats every 30 minutes; reusing output under an hour old turned every
+    // second iteration into a no-op.
+    use std::io::{BufRead, BufReader};
+    let server = httpmock::MockServer::start();
+    server.mock(|w, t| {
+        w.method("POST").body_includes("ChangeDatabase");
+        t.json_body(ok(json!({})));
+    });
+    let browse = server.mock(|w,t|{w.method("POST").body_includes("GetBrowse");t.json_body(ok(json!({"table":{"rows":[[{"FieldName":"ID","Value":"1"},{"FieldName":"Nazev1","Value":"Tulip"}]]}})));});
+    let d = tempfile::tempdir().unwrap();
+    fs::create_dir(d.path().join("data")).unwrap();
+    fs::write(d.path().join("data/tulipa_session.json"),json!({"token":"test-session","username":"test-user","expires_at":(chrono::Local::now().naive_local()+chrono::Duration::minutes(5)).format("%Y-%m-%dT%H:%M:%S%.6f").to_string()}).to_string()).unwrap();
+    fs::write(d.path().join("out.csv"), "exported a moment ago").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tulipa-scraper"))
+        .current_dir(d.path())
+        .env("HELIOS_URL", server.base_url())
+        .env("HELIOS_USERNAME", "test-user")
+        .args(["--loop", "--browse", "--output", "out.csv"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let log: Vec<String> = lines
+        .map(|l| l.unwrap())
+        .take_while(|l| !l.contains("Iteration #1 finished"))
+        .collect();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(
+        !log.iter().any(|l| l.contains("Fresh cache found")),
+        "{log:?}"
+    );
+    browse.assert_calls(1);
+    assert_eq!(
+        read_csv(&d.path().join("out.csv")).unwrap()[0]["Nazev1"],
+        "Tulip"
+    );
+}

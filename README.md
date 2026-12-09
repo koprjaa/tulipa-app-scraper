@@ -39,7 +39,7 @@ Repeat the export every 30 minutes until Ctrl+C:
 tulipa-scraper --loop
 ```
 
-Full exports reuse output less than one hour old, including custom output files. Filtered or limited exports bypass this check. Successful exports remove matching dated cache files older than 24 hours.
+Full exports reuse output less than one hour old, including custom output files. Filtered or limited exports and `--loop` bypass this check. Successful exports remove matching dated cache files older than 24 hours.
 
 Sessions are saved in `data/tulipa_session.json`. Use `--reset` to log out and remove the saved session, or `--help` for all options.
 
